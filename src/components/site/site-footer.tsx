@@ -88,6 +88,9 @@ export function SiteFooter({ locale }: { locale: SeoLocale }) {
             </nav>
             <nav aria-label={t['footer.apps']} className="flex flex-col gap-3">
               <span className={heading}>{t['footer.apps']}</span>
+              <Link href="/apps" className={link}>
+                {t['footer.allApps']}
+              </Link>
               <InstallApp locale={locale} look="link" className={link} />
               <a href="https://adhan.dhikr.ly" className={link}>
                 {t['apps.adhan']}

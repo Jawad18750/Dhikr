@@ -95,6 +95,15 @@ export const ROUTES: readonly SeoRoute[] = [
     priority: 0.6,
   },
   {
+    name: 'apps',
+    path: '/apps',
+    arabicOnly: true,
+    index: true,
+    sitemap: true,
+    changeFrequency: 'monthly',
+    priority: 0.6,
+  },
+  {
     name: 'developers',
     path: '/developers',
     arabicOnly: true,

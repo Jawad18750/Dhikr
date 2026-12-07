@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { reciterName } from '@/lib/reciter-names';
 import { DHIKR_AUDIO_BASE } from '@/services/reciters/dhikr.adapter';
 
@@ -6,7 +8,7 @@ import { DHIKR_AUDIO_BASE } from '@/services/reciters/dhikr.adapter';
  *
  * Decided with the owner (2026-11-23):
  * - Open, like the files it mirrors. The app names itself in the path
- *   (/api/v1/app/{adhan|quran|masahif}/…) so Cloudflare's analytics count requests per app
+ *   (/api/v1/app/{adhan|quran|masahif|mukth}/…) so Cloudflare's analytics count requests per app
  *   (they cannot read query strings); a missing or unknown name still gets a 200. Never
  *   gated: a shipped app cannot be fixed after a 401.
  * - Cacheable: one URL per resource, `Cache-Control: public`, no per-request work on a hit.
@@ -15,6 +17,11 @@ import { DHIKR_AUDIO_BASE } from '@/services/reciters/dhikr.adapter';
  *   the catalogue is passed through byte for byte. The catalogue is the v3 envelope with
  *   additions only (`names` per reciter; `timing_revision`, `timings_url`,
  *   `word_timings_url` per moshaf). Old parsers ignore unknown keys.
+ *
+ * - `lineup` (added 2026-12-07): each app's reciter lineup (featured, states, defaults),
+ *   written by the owner's panel. Passed through byte for byte like the other files.
+ * - Every answer carries an ETag, and a matching If-None-Match gets a 304 (the apps check
+ *   the lineup at launch; most days nothing has changed).
  *
  * The schema is frozen in docs/app-api.md: additive changes only.
  */
@@ -39,6 +46,8 @@ function upstreamFor(parts: string[]): Upstream | null {
   };
   if (head === 'catalogue' && parts.length === 1)
     return { url: `${DHIKR_AUDIO_BASE}/api/v3/reciters`, maxAge: 300, transform: 'catalogue' };
+  if (head === 'lineup' && parts.length === 1)
+    return { url: `${DHIKR_AUDIO_BASE}/api/v3/lineup.json`, maxAge: 300 };
   if (head === 'tafsir' && parts.length === 1)
     return { url: `${DHIKR_AUDIO_BASE}/api/v3/tafsir`, maxAge: 3600 };
   if (head === 'tafsir' && a === 'timings' && b === 'mukhtasar' && c && VOICE.test(c) && surah(d) && parts.length === 5)
@@ -94,10 +103,22 @@ async function catalogue(body: string, base: string): Promise<string> {
 }
 
 /** The resources' first segments; anything else in that place names the app. */
-const RESOURCES = new Set(['catalogue', 'tafsir', 'timings', 'word-timings']);
+const RESOURCES = new Set(['catalogue', 'lineup', 'tafsir', 'timings', 'word-timings']);
 const APP_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+/** A strong validator for a body: the same bytes always give the same tag. */
+const etagOf = (body: string) => `"${createHash('sha1').update(body).digest('hex').slice(0, 27)}"`;
+
+/** Whether an If-None-Match header names [etag] (a list, `*`, or a weak form). */
+function matches(header: string | null, etag: string) {
+  if (!header) return false;
+  return header.split(',').some((t) => {
+    const tag = t.trim().replace(/^W\//, '');
+    return tag === '*' || tag === etag;
+  });
+}
+
+export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path: raw } = await params;
   // The app may name itself in the path (/api/v1/app/adhan/catalogue), which is what
   // Cloudflare's analytics can count; ?app= is accepted too. Any name, or none, works.
@@ -132,13 +153,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
   }
   const text = await response.text();
   const body = upstream.transform === 'catalogue' ? await catalogue(text, named ? `${SITE}/${named}` : SITE) : text;
-  return new Response(body, {
-    headers: {
-      ...headers,
-      // The CDN keeps it for the max age and serves a stale copy for a day while it refreshes.
-      'Cache-Control': `public, max-age=${upstream.maxAge}, s-maxage=${upstream.maxAge}, stale-while-revalidate=86400`,
-    },
-  });
+  const etag = etagOf(body);
+  const cache = {
+    // The CDN keeps it for the max age and serves a stale copy for a day while it refreshes.
+    'Cache-Control': `public, max-age=${upstream.maxAge}, s-maxage=${upstream.maxAge}, stale-while-revalidate=86400`,
+    ETag: etag,
+  };
+  if (matches(request.headers.get('if-none-match'), etag)) {
+    return new Response(null, { status: 304, headers: { ...headers, ...cache } });
+  }
+  return new Response(body, { headers: { ...headers, ...cache } });
 }
 
 export function OPTIONS() {

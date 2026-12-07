@@ -1,22 +1,24 @@
 # The apps' API (v1, frozen 2026-11-23; app name in the path, 2026-11-23)
 
-What the three apps (أذان وأذكار, مصحف الجماهيرية, مصاحف ليبيا) read, at one versioned
-address. Agreed between the site and the apps (`dhikr-app/packages/quran_audio`) and
+What the apps (أذان وأذكار, مصحف الجماهيرية, مصاحف ليبيا, and مُكث from the lineup on) read,
+at one versioned address. Agreed between the site and the apps (`dhikr-app/packages/quran_audio`) and
 approved by the owner on 2026-11-23.
 
-Base: `https://dhikr.ly/api/v1/app/{app}/` (`{app}` = `adhan`, `quran` or `masahif`; optional)
+Base: `https://dhikr.ly/api/v1/app/{app}/` (`{app}` = `adhan`, `quran`, `masahif` or `mukth`; optional)
 
 ## Rules
 
 1. **Open.** No key and no account. The app names itself as the first path segment:
-   `/api/v1/app/adhan/…`, `/api/v1/app/quran/…` or `/api/v1/app/masahif/…`, so
+   `/api/v1/app/adhan/…`, `/api/v1/app/quran/…`, `/api/v1/app/masahif/…` or
+   `/api/v1/app/mukth/…` (counted since 2026-12-07), so
    Cloudflare's analytics count each app (they cannot read query strings, so `?app=` is
    accepted but not counted). Without a name, or with an unknown one, every resource still
    answers 200. Nothing is ever gated: a shipped app can't be fixed after a 401.
 2. **Cached.** One URL per resource, `Cache-Control: public` with a max age, served from
    Cloudflare's edge (a cache rule on `/api/v1/app/*`). Nothing is logged per request.
    Counts are totals per app and path from the CDN, nothing per device, so the apps'
-   "Data Not Collected" answer stands.
+   "Data Not Collected" answer stands. Every answer carries an `ETag`; a request with a
+   matching `If-None-Match` gets a `304` with no body (added 2026-12-07).
 3. **Same meaning as the old files.** Every resource except the catalogue is the old file,
    passed through byte for byte. The catalogue is the v3 envelope with additions only.
 4. **Frozen.** After today only additive changes: new keys, new optional fields, new
@@ -31,6 +33,7 @@ Base: `https://dhikr.ly/api/v1/app/{app}/` (`{app}` = `adhan`, `quran` or `masah
 | Path | Mirrors | Max age |
 |---|---|---|
 | `catalogue` | `quran-audio…/api/v3/reciters`, with the additions below | 5 min |
+| `lineup` | `quran-audio…/api/v3/lineup.json` (added 2026-12-07; see [Lineup](#lineup)) | 5 min |
 | `timings/index` | `quran-audio…/timings/index.json` | 5 min |
 | `timings/{slug}/ayahs` | `quran-audio…/timings/{slug}/ayahs.json` | 1 h |
 | `timings/{slug}/{NNN}` | `quran-audio…/timings/{slug}/{NNN}.json` | 1 h |
@@ -76,6 +79,79 @@ Additions (optional; absent or null means unknown):
   - `word_timings_url`: `https://dhikr.ly/api/v1/app/{app}/word-timings/{slug}/`. Add `NNN`.
 
 Audio files stay where `server` points.
+
+## Lineup
+
+Added 2026-12-07 (additive). Which reciters each app offers and how: the owner's panel
+(«القرّاء») is its only writer, and every publish raises `version`. Same bytes for every
+`{app}`; the name in the path is only for counting. Answers `404` until the first lineup is
+published, which an app reads as "keep what you have" (its bundled copy, or `ranking`).
+
+```json
+{
+  "schema": 1,
+  "version": 58,
+  "published": "2026-12-10T09:00:00Z",
+  "aliases": { "husary": "husary_qaloon", "r74": "hudhaifi_qaloon" },
+  "withdrawn": {
+    "yousef_alfanadi": { "reason": "التسجيل يخلط رواية قالون بغيرها", "instead": "husary_qaloon" }
+  },
+  "apps": {
+    "quran": {
+      "featured": ["husary_qaloon", "hudhaifi_qaloon", "abdulhamid_algriw"],
+      "state": { "mp3quran_279_291": "hidden" },
+      "unlisted": "available",
+      "new": [{ "id": "fawzi_albarni", "until": "2027-01-31" }],
+      "defaults": { "reciter": "husary_qaloon", "bar": "husary_qaloon" }
+    },
+    "masahif": { "…": "…" },
+    "adhan": { "…": "…" },
+    "mukth": { "…": "…" }
+  }
+}
+```
+
+- `schema` (int): `1`. A reader that does not know a higher schema keeps what it has.
+- `version` (int, from 1): raised by every publish. **Never go backwards:** a lineup with a
+  lower `version` than the one already on the device is ignored.
+- `published` (ISO 8601, UTC).
+- `aliases` (`{old id: id}`): ids an app stored before (مُكث's own ids, old mp3quran
+  catalogue ids) and the recitation id they now mean. Read every id through it once.
+- `withdrawn` (`{id: {reason, instead}}`): pulled for everyone, in every app. `reason` is
+  Arabic, shown to whoever downloaded the reciter; `instead` is the id a user who had chosen
+  him moves to (else the app's `defaults.reciter`).
+- `apps.{app}`: one section per app, `adhan`, `quran`, `masahif`, `mukth`. A missing
+  section means: no lineup for that app, keep today's behaviour (`ranking`).
+  - `featured` (`[id]`): in the main tab, in this order, for anyone who has not changed it.
+    Ids the catalogue does not have are skipped. An empty list (never published, but read
+    defensively) falls back to the first 12 of the catalogue's order.
+  - `state` (`{id: "available" | "hidden" | "withdrawn"}`): the exceptions only. Any other
+    string reads as `available`.
+  - `unlisted` (`"available"`): the state of any catalogue reciter the section does not name
+    (a reciter added to the server later lands here, never in `featured`).
+  - `new` (`[{id, until: "YYYY-MM-DD"}]`): badged «جديد» while the device's date is not
+    after `until`, whatever the reciter's place.
+  - `defaults.reciter`: a new install's reciter. `defaults.bar`: the reciter the reader's
+    player bar starts with when nothing is chosen yet. Both are featured reciters with all
+    114 surahs.
+
+The four states:
+
+| State | Main tab | «المزيد من القراء» | Someone who already chose or downloaded him |
+|---|---|---|---|
+| `featured` | yes, in order | no | keeps him |
+| `available` | no | yes | keeps him in their tab |
+| `hidden` | no | no | keeps him: selected, downloaded, in a playlist |
+| `withdrawn` | no | no | playback stops; files stay until the user deletes them; selection moves to `instead` |
+
+Labels («كلمة بكلمة», «آية بآية», «غير مكتمل») are never in the lineup: an app computes them
+from the catalogue and `timings/index`.
+
+Builds before the lineup keep reading `ranking` in the catalogue. The panel writes it on
+every publish, derived from the lineup: `popular` is the `quran` app's `featured` then every
+other reciter still visible; `hidden` is `withdrawn` plus whatever is hidden or withdrawn in
+`adhan`, `quran` and `masahif` alike; `new` is the `quran` app's. A choice made for one app
+only therefore reaches new builds alone.
 
 ## Not the apps' API
 

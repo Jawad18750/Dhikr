@@ -20,6 +20,7 @@ const APP_NAMES: Record<string, string> = {
   adhan: 'أذان وأذكار',
   quran: 'مصحف الجماهيرية',
   masahif: 'مصاحف ليبيا',
+  mukth: 'مُكث',
   other: 'دون اسم تطبيق في الرابط',
 };
 

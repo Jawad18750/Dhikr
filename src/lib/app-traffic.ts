@@ -12,7 +12,7 @@ export type AppTraffic = {
   total: number;
 };
 
-const APPS = new Set(['adhan', 'quran', 'masahif']);
+const APPS = new Set(['adhan', 'quran', 'masahif', 'mukth']);
 const ZONE = '3c5890bfe2afd71e64f2d9da6fdcf58b';
 
 /** «/api/v1/app/timings/abdulhamid_algriw/001» → «timings/{slug}/{surah}». */
@@ -65,7 +65,7 @@ export async function appTraffic(): Promise<AppTraffic | null> {
       const [, first = ''] = /^\/api\/v1\/app\/([^/]+)/.exec(dimensions.clientRequestPath) ?? [];
       const app = APPS.has(first) ? first : 'other';
       apps.set(app, (apps.get(app) ?? 0) + count);
-      const resource = resourceOf(dimensions.clientRequestPath.replace(/^(\/api\/v1\/app\/)(?:adhan|quran|masahif)\//, '$1'));
+      const resource = resourceOf(dimensions.clientRequestPath.replace(/^(\/api\/v1\/app\/)(?:adhan|quran|masahif|mukth)\//, '$1'));
       resources.set(resource, (resources.get(resource) ?? 0) + count);
       total += count;
     }

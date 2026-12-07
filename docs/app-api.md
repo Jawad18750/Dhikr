@@ -120,8 +120,9 @@ published, which an app reads as "keep what you have" (its bundled copy, or `ran
 - `withdrawn` (`{id: {reason, instead}}`): pulled for everyone, in every app. `reason` is
   Arabic, shown to whoever downloaded the reciter; `instead` is the id a user who had chosen
   him moves to (else the app's `defaults.reciter`).
-- `apps.{app}`: one section per app, `adhan`, `quran`, `masahif`, `mukth`. A missing
-  section means: no lineup for that app, keep today's behaviour (`ranking`).
+- `apps.{app}`: one section per app, `adhan`, `quran`, `masahif`, `mukth`, and `web` for
+  this site's own reciter list. A missing section means: no lineup for that app, keep
+  today's behaviour (`ranking`).
   - `featured` (`[id]`): in the main tab, in this order, for anyone who has not changed it.
     Ids the catalogue does not have are skipped. An empty list (never published, but read
     defensively) falls back to the first 12 of the catalogue's order.
@@ -143,6 +144,10 @@ The four states:
 | `available` | no | yes | keeps him in their tab |
 | `hidden` | no | no | keeps him: selected, downloaded, in a playlist |
 | `withdrawn` | no | no | playback stops; files stay until the user deletes them; selection moves to `instead` |
+
+On the site (`web`) there is no «المزيد من القراء»: `featured` and `available` both mean
+listed, the featured ones first in their order, the rest after; `hidden` and `withdrawn`
+are left out as in the apps.
 
 Labels («كلمة بكلمة», «آية بآية», «غير مكتمل») are never in the lineup: an app computes them
 from the catalogue and `timings/index`.

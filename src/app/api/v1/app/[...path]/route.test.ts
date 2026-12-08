@@ -1,3 +1,5 @@
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET } from './route';
@@ -108,5 +110,122 @@ describe('/api/v1/app/{app}/lineup', () => {
 
   it('nothing under lineup/ exists', async () => {
     expect((await call(['quran', 'lineup', 'x'])).status).toBe(404);
+  });
+});
+
+describe('/api/v1/app/{app}/prayer-data', () => {
+  // A signed envelope as the panel writes it (the signature is not checked here: the apps do).
+  const MANIFEST = `${JSON.stringify({
+    manifest: JSON.stringify({
+      schema: 1,
+      version: 2,
+      published: '2026-12-09T10:00:00Z',
+      url: 'prayer-data/pack-2.json.br',
+      sha256: 'a'.repeat(64),
+      size: 12,
+    }),
+    key: 'k1',
+    sig: 'c2ln',
+  })}\n`;
+  const PLAIN = Buffer.from('{"schema":1,"version":2}', 'utf8');
+  const PACKED = brotliCompressSync(PLAIN);
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let encoded = false;
+  beforeEach(() => {
+    encoded = false;
+    fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/v3/prayer/manifest.json'))
+        return new Response(MANIFEST, { status: 200 });
+      if (url.endsWith('/api/v3/prayer/pack-2.json.br'))
+        // An origin that labels the .br as encoded has it unpacked by fetch: the plain bytes arrive.
+        return encoded
+          ? new Response(PLAIN, {
+              status: 200,
+              headers: { 'content-encoding': 'br' },
+            })
+          : new Response(PACKED, {
+              status: 200,
+              headers: { 'content-type': 'application/octet-stream' },
+            });
+      return new Response('Not Found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('passes the signed manifest through byte for byte, five minutes, with an ETag and 304', async () => {
+    for (const path of [
+      ['adhan', 'prayer-data'],
+      ['quran', 'prayer-data'],
+      ['masahif', 'prayer-data'],
+      ['prayer-data'],
+    ]) {
+      const response = await call(path);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(MANIFEST);
+    }
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://quran-audio.abdeljawad.com/api/v3/prayer/manifest.json',
+      expect.anything()
+    );
+    const response = await call(['adhan', 'prayer-data']);
+    expect(response.headers.get('cache-control')).toBe(
+      'public, max-age=300, s-maxage=300, stale-while-revalidate=86400'
+    );
+    const etag = response.headers.get('etag') ?? '';
+    expect(
+      (await call(['adhan', 'prayer-data'], { 'if-none-match': etag })).status
+    ).toBe(304);
+  });
+
+  it('serves the pack the manifest names, relative to it, as Brotli bytes, immutable', async () => {
+    const url = new URL(
+      'prayer-data/pack-2.json.br',
+      'https://dhikr.ly/api/v1/app/adhan/prayer-data'
+    );
+    const path = url.pathname.replace('/api/v1/app/', '').split('/');
+    expect(path).toEqual(['adhan', 'prayer-data', 'pack-2.json.br']);
+    const response = await call(path);
+    expect(response.status).toBe(200);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    expect(bytes.equals(PACKED)).toBe(true);
+    expect(response.headers.get('content-type')).toBe(
+      'application/octet-stream'
+    );
+    expect(response.headers.get('content-encoding')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe(
+      'public, max-age=31536000, s-maxage=31536000, immutable'
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://quran-audio.abdeljawad.com/api/v3/prayer/pack-2.json.br',
+      expect.objectContaining({ headers: { 'Accept-Encoding': 'identity' } })
+    );
+    const etag = response.headers.get('etag') ?? '';
+    expect((await call(path, { 'if-none-match': etag })).status).toBe(304);
+  });
+
+  it('packs the bytes again when the origin had them unpacked on the way', async () => {
+    encoded = true;
+    const response = await call(['quran', 'prayer-data', 'pack-2.json.br']);
+    expect(
+      brotliDecompressSync(Buffer.from(await response.arrayBuffer())).equals(
+        PLAIN
+      )
+    ).toBe(true);
+  });
+
+  it('nothing else under prayer-data/, and no pack before it is published', async () => {
+    for (const path of [
+      ['adhan', 'prayer-data', 'pack-2.json'],
+      ['adhan', 'prayer-data', '../lineup.json'],
+      ['adhan', 'prayer-data', 'manifest.json'],
+      ['adhan', 'prayer-data', 'pack-x.json.br'],
+      ['adhan', 'prayer-data', 'pack-2.json.br', 'x'],
+    ]) {
+      expect((await call(path)).status).toBe(404);
+    }
+    expect(
+      (await call(['adhan', 'prayer-data', 'pack-9.json.br'])).status
+    ).toBe(404);
   });
 });

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { brotliCompressSync, constants as zlib } from 'node:zlib';
 
 import { reciterName } from '@/lib/reciter-names';
 import { DHIKR_AUDIO_BASE } from '@/services/reciters/dhikr.adapter';
@@ -22,6 +23,11 @@ import { DHIKR_AUDIO_BASE } from '@/services/reciters/dhikr.adapter';
  *   written by the owner's panel. Passed through byte for byte like the other files.
  * - Every answer carries an ETag, and a matching If-None-Match gets a 304 (the apps check
  *   the lineup at launch; most days nothing has changed).
+ * - `prayer-data` (added 2026-12-08): Libya's prayer pack, published by the owner's panel
+ *   («مواقيت الصلاة»). The manifest is a signed envelope passed through byte for byte (5 min);
+ *   it names its pack relative to itself, `prayer-data/pack-<version>.json.br`, which is
+ *   served from here as Brotli bytes with no Content-Encoding (the apps unpack it and check
+ *   its hash against the signed manifest), immutable: a version's pack never changes.
  *
  * The schema is frozen in docs/app-api.md: additive changes only.
  */
@@ -35,7 +41,11 @@ const SLUG = /^[a-z0-9_]+$/;
 const SURAH = /^(\d{3})(?:\.json)?$/;
 const VOICE = /^[a-z0-9_-]+$/;
 
-type Upstream = { url: string; maxAge: number; transform?: 'catalogue' };
+const PACK = /^pack-(\d{1,9})\.json\.br$/;
+/** A version's pack never changes: a year, and never revalidated. */
+const IMMUTABLE = 31_536_000;
+
+type Upstream = { url: string; maxAge: number; transform?: 'catalogue'; binary?: true };
 
 /** The allowlist: an app path and the file it mirrors. Anything else is a 404. */
 function upstreamFor(parts: string[]): Upstream | null {
@@ -48,6 +58,10 @@ function upstreamFor(parts: string[]): Upstream | null {
     return { url: `${DHIKR_AUDIO_BASE}/api/v3/reciters`, maxAge: 300, transform: 'catalogue' };
   if (head === 'lineup' && parts.length === 1)
     return { url: `${DHIKR_AUDIO_BASE}/api/v3/lineup.json`, maxAge: 300 };
+  if (head === 'prayer-data' && parts.length === 1)
+    return { url: `${DHIKR_AUDIO_BASE}/api/v3/prayer/manifest.json`, maxAge: 300 };
+  if (head === 'prayer-data' && a && PACK.test(a) && parts.length === 2)
+    return { url: `${DHIKR_AUDIO_BASE}/api/v3/prayer/${a}`, maxAge: IMMUTABLE, binary: true };
   if (head === 'tafsir' && parts.length === 1)
     return { url: `${DHIKR_AUDIO_BASE}/api/v3/tafsir`, maxAge: 3600 };
   if (head === 'tafsir' && a === 'timings' && b === 'mukhtasar' && c && VOICE.test(c) && surah(d) && parts.length === 5)
@@ -103,11 +117,26 @@ async function catalogue(body: string, base: string): Promise<string> {
 }
 
 /** The resources' first segments; anything else in that place names the app. */
-const RESOURCES = new Set(['catalogue', 'lineup', 'tafsir', 'timings', 'word-timings']);
+const RESOURCES = new Set(['catalogue', 'lineup', 'prayer-data', 'tafsir', 'timings', 'word-timings']);
 const APP_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 /** A strong validator for a body: the same bytes always give the same tag. */
-const etagOf = (body: string) => `"${createHash('sha1').update(body).digest('hex').slice(0, 27)}"`;
+const etagOf = (body: string | Uint8Array) => `"${createHash('sha1').update(body).digest('hex').slice(0, 27)}"`;
+
+/**
+ * A pack's bytes as Brotli, whatever the origin did on the way: a server that labelled the
+ * `.br` file `Content-Encoding: br` has had it unpacked by fetch, so it is packed again here
+ * (the hash the apps check is of the plain JSON, which is the same either way).
+ */
+function brotliBytes(bytes: Uint8Array, encoded: boolean): Uint8Array {
+  const first = bytes.find((b) => b !== 0x20 && b !== 0x0a && b !== 0x0d && b !== 0x09);
+  if (!encoded && first !== 0x7b) return bytes;
+  return new Uint8Array(
+    brotliCompressSync(bytes, {
+      params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_LGWIN]: 24, [zlib.BROTLI_PARAM_SIZE_HINT]: bytes.length },
+    })
+  );
+}
 
 /** Whether an If-None-Match header names [etag] (a list, `*`, or a weak form). */
 function matches(header: string | null, etag: string) {
@@ -138,7 +167,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   }
   let response: Response;
   try {
-    response = await fetch(upstream.url, { next: { revalidate: upstream.maxAge } });
+    response = await fetch(upstream.url, {
+      next: { revalidate: upstream.maxAge },
+      ...(upstream.binary ? { headers: { 'Accept-Encoding': 'identity' } } : {}),
+    });
   } catch {
     return new Response(JSON.stringify({ error: 'upstream_unavailable' }), {
       status: 502,
@@ -150,6 +182,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       status: response.status === 404 ? 404 : 502,
       headers: { ...headers, 'Cache-Control': response.status === 404 ? 'public, max-age=300' : 'no-store' },
     });
+  }
+  if (upstream.binary) {
+    const raw = new Uint8Array(await response.arrayBuffer());
+    const bytes = brotliBytes(raw, Boolean(response.headers.get('content-encoding')));
+    const etag = etagOf(bytes);
+    const cache = {
+      'Cache-Control': `public, max-age=${IMMUTABLE}, s-maxage=${IMMUTABLE}, immutable`,
+      ETag: etag,
+    };
+    const binaryHeaders = { ...headers, 'Content-Type': 'application/octet-stream', ...cache };
+    if (matches(request.headers.get('if-none-match'), etag)) {
+      return new Response(null, { status: 304, headers: binaryHeaders });
+    }
+    return new Response(Buffer.from(bytes), { headers: { ...binaryHeaders, 'Content-Length': String(bytes.length) } });
   }
   const text = await response.text();
   const body = upstream.transform === 'catalogue' ? await catalogue(text, named ? `${SITE}/${named}` : SITE) : text;

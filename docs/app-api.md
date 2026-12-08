@@ -34,6 +34,8 @@ Base: `https://dhikr.ly/api/v1/app/{app}/` (`{app}` = `adhan`, `quran`, `masahif
 |---|---|---|
 | `catalogue` | `quran-audio…/api/v3/reciters`, with the additions below | 5 min |
 | `lineup` | `quran-audio…/api/v3/lineup.json` (added 2026-12-07; see [Lineup](#lineup)) | 5 min |
+| `prayer-data` | `quran-audio…/api/v3/prayer/manifest.json` (added 2026-12-08; see [Prayer data](#prayer-data)) | 5 min |
+| `prayer-data/pack-{N}.json.br` | `quran-audio…/api/v3/prayer/pack-{N}.json.br` | immutable, 1 year |
 | `timings/index` | `quran-audio…/timings/index.json` | 5 min |
 | `timings/{slug}/ayahs` | `quran-audio…/timings/{slug}/ayahs.json` | 1 h |
 | `timings/{slug}/{NNN}` | `quran-audio…/timings/{slug}/{NNN}.json` | 1 h |
@@ -157,6 +159,22 @@ every publish, derived from the lineup: `popular` is the `quran` app's `featured
 other reciter still visible; `hidden` is `withdrawn` plus whatever is hidden or withdrawn in
 `adhan`, `quran` and `masahif` alike; `new` is the `quran` app's. A choice made for one app
 only therefore reaches new builds alone.
+
+## Prayer data
+
+Libya's prayer pack (cities, 366-day tables, the first-Fajr rules), published by the owner's
+panel («مواقيت الصلاة») and read by أذان وأذكار, مصحف الجماهيرية and مصاحف ليبيا. The format and
+the checks are `dhikr-app/packages/prayer_data/SCHEMA.md` in the apps' repository.
+
+- `prayer-data` is a signed envelope `{"manifest": "<JSON as a string>", "key": "k1", "sig":
+  "<base64 Ed25519>"}`, passed through byte for byte. The apps verify the signature with the
+  public key they carry before reading anything in it.
+- The manifest's `url` is `prayer-data/pack-{N}.json.br`, relative to the manifest's address,
+  so it resolves to this site. The pack is served as Brotli bytes with
+  `Content-Type: application/octet-stream` and no `Content-Encoding`; the apps unpack it and
+  check the plain JSON's `sha256` and `size` against the manifest. A version's pack never
+  changes, so it is `immutable`. `{N}` is the version, digits only.
+- Before the first publish both answer 404, which the apps read as "keep the bundled pack".
 
 ## Not the apps' API
 

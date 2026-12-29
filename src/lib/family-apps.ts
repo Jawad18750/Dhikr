@@ -83,7 +83,7 @@ export const FAMILY_APPS: readonly FamilyApp[] = [
       { store: 'appStore', href: 'https://apps.apple.com/app/id6765949847' },
       { store: 'googlePlay', href: 'https://play.google.com/store/apps/details?id=com.firstelite.dhikr' },
       { store: 'macAppStore', href: 'https://apps.apple.com/app/id6765949847' },
-      { store: 'windows', href: 'https://quran.abdeljawad.com/download/AdhanWaAdhkar-Setup.exe' },
+      { store: 'windows', href: 'https://mushaf.dhikr.ly/download/AdhanWaAdhkar-Setup.exe' },
     ],
   },
   {
@@ -115,7 +115,7 @@ export const FAMILY_APPS: readonly FamilyApp[] = [
         href: 'https://play.google.com/store/apps/details?id=com.firstelite.jamahiriyaquran',
       },
       { store: 'macAppStore', href: 'https://apps.apple.com/app/id6770055492' },
-      { store: 'windows', href: 'https://quran.abdeljawad.com/download/JamahiriyaQuran-Setup.exe' },
+      { store: 'windows', href: 'https://mushaf.dhikr.ly/download/JamahiriyaQuran-Setup.exe' },
       { store: 'web', href: 'https://mushaf.dhikr.ly' },
     ],
   },
@@ -168,6 +168,6 @@ export const MOSQUE_TV = {
   ] as Shot[],
   links: [
     { store: 'androidTv', href: 'https://play.google.com/store/apps/details?id=com.firstelite.dhikr' },
-    { store: 'tvBox', href: 'https://quran.abdeljawad.com/download/tv.apk' },
+    { store: 'tvBox', href: 'https://mushaf.dhikr.ly/download/tv.apk' },
   ] as StoreLink[],
 };

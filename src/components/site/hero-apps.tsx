@@ -23,7 +23,7 @@ const APPS = [
   {
     key: 'masahif',
     icon: '/apps/masahif.webp',
-    site: 'https://masahif.abdeljawad.com',
+    site: 'https://masahif.dhikr.ly',
   },
 ] as const;
 

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 
 import { selectedReciterAtom } from '@/jotai/atom';
 import { offlineStateAtom } from '@/jotai/offline';
-import { movedAudio, savedAddresses } from '@/lib/audio-address';
+import { movedAudio, savedAddresses, savedCopy } from '@/lib/audio-address';
 import {
   deleteDownloads,
   getAllDownloads,
@@ -51,15 +51,6 @@ function isQuotaError(error: unknown): boolean {
     );
   }
   return error instanceof Error && /quota/i.test(error.message);
-}
-
-/** The saved copy of [url], under the address it was saved at. */
-async function savedCopy(cache: Cache, url: string): Promise<Response | undefined> {
-  for (const address of savedAddresses(url)) {
-    const copy = await cache.match(address);
-    if (copy) return copy;
-  }
-  return undefined;
 }
 
 /** Forget the saved copies of [urls] and what is written about them. */

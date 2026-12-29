@@ -23,3 +23,15 @@ export function savedAddresses(url: string): string[] {
   const before = swap(now, AUDIO_BASE, OLD_AUDIO_BASE);
   return before === now ? [now] : [now, before];
 }
+
+/** The saved copy of [url], under whichever address it was saved at. */
+export async function savedCopy(
+  cache: Pick<Cache, 'match'>,
+  url: string
+): Promise<Response | undefined> {
+  for (const address of savedAddresses(url)) {
+    const copy = await cache.match(address);
+    if (copy) return copy;
+  }
+  return undefined;
+}

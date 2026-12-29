@@ -3,6 +3,7 @@ import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import {
   CacheableResponsePlugin,
   CacheFirst,
+  createPartialResponse,
   ExpirationPlugin,
   type HandlerCallbackOptions,
   NetworkFirst,
@@ -10,6 +11,8 @@ import {
   RangeRequestsPlugin,
   Serwist,
 } from 'serwist';
+
+import { AUDIO_BASE, OLD_AUDIO_BASE, savedCopy } from './lib/audio-address';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -98,6 +101,24 @@ const quranAudioCache = {
       if (offlineHit) return offlineAudioCacheFirst.handle(options);
 
       return audioCacheFirst.handle(options);
+    },
+  },
+};
+
+// Our own recitations: a surah saved for offline plays from its saved copy,
+// kept under the address it had when it was saved. The rest is streamed.
+const ownAudio = {
+  matcher: ({ url }: { url: URL }) =>
+    (url.origin === AUDIO_BASE || url.origin === OLD_AUDIO_BASE) &&
+    url.pathname.startsWith('/audio/'),
+  handler: {
+    handle: async ({ request }: HandlerCallbackOptions) => {
+      const asked = typeof request === 'string' ? new Request(request) : request;
+      const saved = await savedCopy(await caches.open(OFFLINE_CACHE), asked.url);
+      if (!saved) return fetch(asked);
+      return asked.headers.has('range')
+        ? createPartialResponse(asked, saved)
+        : saved;
     },
   },
 };
@@ -223,6 +244,7 @@ const runtimeCaching = [
   privateNetworkOnly,
   connectivityProbe,
   pageNavigationCache,
+  ownAudio,
   quranAudioCache,
   apiRecitersCache,
   appAssetsCache,

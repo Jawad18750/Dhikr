@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { DhikrAdapter } from '@/services/reciters/dhikr.adapter';
 
-import { movedAudio, savedAddresses } from './audio-address';
+import { movedAudio, savedAddresses, savedCopy } from './audio-address';
 import { toCatalogue } from './dhikr-catalogue';
 
 const OLD = 'https://quran-audio.abdeljawad.com';
@@ -57,6 +57,16 @@ describe('our audio address', () => {
     expect(savedAddresses(both[0])).toEqual(both);
     expect(savedAddresses(both[1])).toEqual(both);
     expect(savedAddresses('https://cdn.mp3quran.net/001.mp3')).toEqual(['https://cdn.mp3quran.net/001.mp3']);
+  });
+
+  it('finds the copy saved at the old address, and prefers one at the new', async () => {
+    const files = new Map([[`${OLD}/audio/a_b/001.mp3`, new Response('old')]]);
+    const cache = { match: async (url: unknown) => files.get(String(url))?.clone() };
+    const read = async (url: string) => (await savedCopy(cache, url))?.text();
+    expect(await read(`${NEW}/audio/a_b/001.mp3`)).toBe('old');
+    files.set(`${NEW}/audio/a_b/001.mp3`, new Response('new'));
+    expect(await read(`${NEW}/audio/a_b/001.mp3`)).toBe('new');
+    expect(await read(`${NEW}/audio/a_b/002.mp3`)).toBeUndefined();
   });
 
   it('hands the pages photos at the new address', () => {

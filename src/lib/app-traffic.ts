@@ -13,7 +13,8 @@ export type AppTraffic = {
 };
 
 const APPS = new Set(['adhan', 'quran', 'masahif', 'mukth']);
-const ZONE = '3c5890bfe2afd71e64f2d9da6fdcf58b';
+/** dhikr.ly in Cloudflare: an identifier, not a secret. */
+export const DHIKR_LY_ZONE = '3c5890bfe2afd71e64f2d9da6fdcf58b';
 
 /** «/api/v1/app/timings/abdulhamid_algriw/001» → «timings/{slug}/{surah}». */
 const resourceOf = (path: string) =>
@@ -28,7 +29,7 @@ export async function appTraffic(): Promise<AppTraffic | null> {
   if (!token) return null;
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 86_400_000);
-  const query = `{ viewer { zones(filter: { zoneTag: "${ZONE}" }) {
+  const query = `{ viewer { zones(filter: { zoneTag: "${DHIKR_LY_ZONE}" }) {
     httpRequestsAdaptiveGroups(limit: 5000, filter: {
       datetime_geq: "${since.toISOString()}", datetime_lt: "${now.toISOString()}",
       clientRequestPath_like: "/api/v1/app/%"

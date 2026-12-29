@@ -1,51 +1,71 @@
 // Server only: read by the reciter page.
 
+import { DHIKR_LY_ZONE } from './app-traffic';
+
 /**
  * How often each recitation was heard or saved in the last 30 days: Cloudflare's count
  * of requests for its MP3s on the audio host (most are served from Cloudflare's cache,
  * so the origin's own log would miss them). Requests, not plays: a phone streaming one
  * surah may ask several times, so the figure is shown rounded.
  *
- * The key (CF_ANALYTICS_TOKEN) can only read this one zone's analytics. Without it, or
+ * The same files answer at two addresses, each in a zone of its own: the old one, which
+ * the installed apps keep, and audio.dhikr.ly, which the newer versions ask. Both are
+ * counted, or the figures would sink as people update. When either does not answer there
+ * is no new count at all, never half of one.
+ *
+ * The key (CF_ANALYTICS_TOKEN) can only read these zones' analytics. Without it, or
  * when Cloudflare does not answer, there is simply no count.
  */
-const HOST = 'quran-audio.abdeljawad.com';
+const OLD_HOST = 'quran-audio.abdeljawad.com';
+const NEW_HOST = 'audio.dhikr.ly';
 const WINDOW_DAYS = 30;
 const KEEP_MS = 6 * 3600_000;
+
+type Group<D> = { count: number; dimensions: D };
+
+/** The requests under [path] on both addresses, grouped by [dimension]; null without an answer. */
+async function requestsBy<D>(
+  dimension: string,
+  path: string,
+  { limit, timeoutMs }: { limit: number; timeoutMs: number }
+): Promise<Group<D>[] | null> {
+  const token = process.env.CF_ANALYTICS_TOKEN;
+  const oldZone = process.env.CF_ANALYTICS_ZONE;
+  if (!token || !oldZone) return null;
+  const now = new Date();
+  const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
+  const ask = async (zone: string, host: string): Promise<Group<D>[] | null> => {
+    const query = `{ viewer { zones(filter: { zoneTag: "${zone}" }) {
+    httpRequestsAdaptiveGroups(limit: ${limit}, orderBy: [count_DESC], filter: {
+      datetime_geq: "${since.toISOString()}", datetime_lt: "${now.toISOString()}",
+      clientRequestHTTPHost: "${host}", clientRequestPath_like: "${path}"
+    }) { count dimensions { ${dimension} } }
+  } } }`;
+    const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      data?: { viewer?: { zones?: { httpRequestsAdaptiveGroups?: Group<D>[] }[] } };
+    };
+    return data.data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups ?? null;
+  };
+  const [old, fresh] = await Promise.all([ask(oldZone, OLD_HOST), ask(DHIKR_LY_ZONE, NEW_HOST)]);
+  return old && fresh ? [...old, ...fresh] : null;
+}
 
 let held: { at: number; counts: Map<string, number> } | null = null;
 let pending: Promise<Map<string, number> | null> | null = null;
 
 async function fetchCounts(): Promise<Map<string, number> | null> {
-  const token = process.env.CF_ANALYTICS_TOKEN;
-  const zone = process.env.CF_ANALYTICS_ZONE;
-  if (!token || !zone) return null;
-  const now = new Date();
-  const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
-  const query = `{ viewer { zones(filter: { zoneTag: "${zone}" }) {
-    httpRequestsAdaptiveGroups(limit: 10000, filter: {
-      datetime_geq: "${since.toISOString()}", datetime_lt: "${now.toISOString()}",
-      clientRequestHTTPHost: "${HOST}", clientRequestPath_like: "/audio/%"
-    }) { count dimensions { clientRequestPath } }
-  } } }`;
-  const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query }),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10_000),
+  const groups = await requestsBy<{ clientRequestPath: string }>('clientRequestPath', '/audio/%', {
+    limit: 10000,
+    timeoutMs: 10_000,
   });
-  if (!response.ok) return null;
-  const data = (await response.json()) as {
-    data?: {
-      viewer?: {
-        zones?: {
-          httpRequestsAdaptiveGroups?: { count: number; dimensions: { clientRequestPath: string } }[];
-        }[];
-      };
-    };
-  };
-  const groups = data.data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups;
   if (!groups) return null;
   const counts = new Map<string, number>();
   for (const group of groups) {
@@ -75,36 +95,29 @@ const countryCache = new Map<string, { at: number; codes: string[] }>();
 export async function listenCountries(slug: string, top = 5): Promise<string[]> {
   const held = countryCache.get(slug);
   if (held && Date.now() - held.at < KEEP_MS) return held.codes;
-  const token = process.env.CF_ANALYTICS_TOKEN;
-  const zone = process.env.CF_ANALYTICS_ZONE;
-  if (!token || !zone || !/^[a-z0-9_]+$/.test(slug)) return [];
-  const now = new Date();
-  const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
-  const query = `{ viewer { zones(filter: { zoneTag: "${zone}" }) {
-    httpRequestsAdaptiveGroups(limit: ${top + 3}, orderBy: [count_DESC], filter: {
-      datetime_geq: "${since.toISOString()}", datetime_lt: "${now.toISOString()}",
-      clientRequestHTTPHost: "${HOST}", clientRequestPath_like: "/audio/${slug}/%"
-    }) { count dimensions { clientCountryName } }
-  } } }`;
+  if (!/^[a-z0-9_]+$/.test(slug)) return [];
   try {
-    const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-    });
-    const data = (await response.json()) as {
-      data?: { viewer?: { zones?: { httpRequestsAdaptiveGroups?: { dimensions: { clientCountryName: string } }[] }[] } };
-    };
-    const codes = (data.data?.viewer?.zones?.[0]?.httpRequestsAdaptiveGroups ?? [])
-      .map((g) => g.dimensions.clientCountryName)
+    // Every country of both addresses: a country's place comes from the two together.
+    const groups = await requestsBy<{ clientCountryName: string }>(
+      'clientCountryName',
+      `/audio/${slug}/%`,
+      { limit: 300, timeoutMs: 8000 }
+    );
+    if (!groups) return held?.codes ?? [];
+    const counts = new Map<string, number>();
+    for (const { count, dimensions } of groups) {
+      const code = dimensions.clientCountryName;
       // Cloudflare's own codes for unknown and Tor are not countries.
-      .filter((c) => /^[A-Z]{2}$/.test(c) && c !== 'XX' && c !== 'T1')
-      .slice(0, top);
+      if (!/^[A-Z]{2}$/.test(code) || code === 'XX' || code === 'T1') continue;
+      counts.set(code, (counts.get(code) ?? 0) + count);
+    }
+    const codes = [...counts]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, top)
+      .map(([code]) => code);
     countryCache.set(slug, { at: Date.now(), codes });
     return codes;
   } catch {
-    return [];
+    return held?.codes ?? [];
   }
 }

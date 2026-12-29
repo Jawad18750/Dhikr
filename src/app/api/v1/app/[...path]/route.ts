@@ -108,9 +108,12 @@ async function catalogue(body: string, base: string): Promise<string> {
     for (const moshaf of reciter.moshaf ?? []) {
       const own = slugOf(moshaf);
       if (!own) continue;
-      moshaf.timing_revision = revisions[own]?.revision ?? null;
-      moshaf.timings_url = `${base}/timings/${own}/`;
-      moshaf.word_timings_url = `${base}/word-timings/${own}/`;
+      // A moshaf the panel added from mp3quran (MKT-66) has timings only where the panel gave
+      // them, and a URL the catalogue already carries is kept; our own recordings keep ours.
+      const foreign = moshaf.origin === 'mp3quran';
+      if (!foreign) moshaf.timing_revision = revisions[own]?.revision ?? null;
+      if (!moshaf.timings_url && !foreign) moshaf.timings_url = `${base}/timings/${own}/`;
+      if (!moshaf.word_timings_url && !foreign) moshaf.word_timings_url = `${base}/word-timings/${own}/`;
     }
   }
   return JSON.stringify(data);

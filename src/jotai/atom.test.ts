@@ -29,6 +29,25 @@ describe('selectedReciterAtom', () => {
     expect(createStore().get(selectedReciterAtom)).toEqual(storedReciter);
   });
 
+  it('plays a reciter kept from before our audio moved from the new address', async () => {
+    const ours = (base: string) => ({
+      ...storedReciter,
+      source: 'dhikr.ly',
+      moshaf: {
+        ...storedReciter.moshaf,
+        server: `${base}/audio/a_b/`,
+        playlist: [{ surahId: '1', link: `${base}/audio/a_b/001.mp3` }],
+      },
+    });
+    localStorage.setItem(
+      'selected-reciter',
+      JSON.stringify(ours('https://quran-audio.abdeljawad.com'))
+    );
+    const { selectedReciterAtom } = await import('./atom');
+
+    expect(createStore().get(selectedReciterAtom)).toEqual(ours('https://audio.dhikr.ly'));
+  });
+
   it('falls back to null for corrupt storage', async () => {
     localStorage.setItem('selected-reciter', '{oops');
     const { selectedReciterAtom } = await import('./atom');

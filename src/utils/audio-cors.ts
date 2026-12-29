@@ -8,6 +8,7 @@
  */
 const CORS_AUDIO_HOSTS = new Set([
   'quranhub.b-cdn.net',
+  'audio.dhikr.ly',
   'quran-audio.abdeljawad.com',
 ]);
 

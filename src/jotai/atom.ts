@@ -1,5 +1,6 @@
 import { atom } from 'jotai';
 
+import { movedAudio } from '@/lib/audio-address';
 import { LinkSource, Reciter, Riwaya } from '@/types';
 
 import { createAtomWithStorage } from './create-atom-with-storage';
@@ -81,10 +82,27 @@ const isSelectedReciter = (value: unknown): value is Reciter | null => {
   );
 };
 
+/** A reciter kept from before our audio moved: his surahs at the new address. */
+const atNewAddress = (reciter: Reciter | null): Reciter | null => {
+  if (!reciter) return reciter;
+  const { moshaf } = reciter;
+  const server = movedAudio(moshaf.server);
+  const moved = moshaf.playlist.some((item) => movedAudio(item.link) !== item.link);
+  if (server === moshaf.server && !moved) return reciter;
+  return {
+    ...reciter,
+    moshaf: {
+      ...moshaf,
+      server,
+      playlist: moshaf.playlist.map((item) => ({ ...item, link: movedAudio(item.link) })),
+    },
+  };
+};
+
 export const selectedReciterAtom = createAtomWithStorage<Reciter | null>(
   'selected-reciter',
   null,
-  { getOnInit: true, validate: isSelectedReciter }
+  { getOnInit: true, validate: isSelectedReciter, revive: atNewAddress }
 );
 
 export type Theme = 'light' | 'dark' | 'system';

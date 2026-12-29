@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 
 import { selectedReciterAtom } from '@/jotai/atom';
 import { offlineStateAtom } from '@/jotai/offline';
+import { movedAudio, savedAddresses } from '@/lib/audio-address';
 import {
   deleteDownloads,
   getAllDownloads,
@@ -50,6 +51,22 @@ function isQuotaError(error: unknown): boolean {
     );
   }
   return error instanceof Error && /quota/i.test(error.message);
+}
+
+/** The saved copy of [url], under the address it was saved at. */
+async function savedCopy(cache: Cache, url: string): Promise<Response | undefined> {
+  for (const address of savedAddresses(url)) {
+    const copy = await cache.match(address);
+    if (copy) return copy;
+  }
+  return undefined;
+}
+
+/** Forget the saved copies of [urls] and what is written about them. */
+async function forget(cache: Cache, urls: string[]): Promise<void> {
+  const addresses = urls.flatMap((url) => savedAddresses(url));
+  await Promise.all(addresses.map((address) => cache.delete(address)));
+  await deleteDownloads(addresses);
 }
 
 const canUseCache = (): boolean =>
@@ -129,14 +146,23 @@ export function useOfflineDownload() {
     try {
       const cache = await caches.open(OFFLINE_CACHE);
       const keys = await cache.keys();
-      const urls = new Set(keys.map((request) => request.url));
-      const records = await getAllDownloads();
-      const known = new Map(records.map((record) => [record.url, record]));
-
-      const stale = records
-        .filter((record) => !urls.has(record.url))
+      const kept = new Set(keys.map((request) => request.url));
+      // A surah saved before our audio moved counts under its new address.
+      const urls = new Set([...kept].map((url) => movedAudio(url)));
+      const isKept = (record: OfflineDownloadRecord) =>
+        savedAddresses(record.url).some((address) => kept.has(address));
+      const written = await getAllDownloads();
+      const stale = written
+        .filter((record) => !isKept(record))
         .map((record) => record.url);
       if (stale.length > 0) await deleteDownloads(stale);
+
+      const known = new Map(
+        written.filter((record) => isKept(record)).map((record) => {
+          const url = movedAudio(record.url);
+          return [url, { ...record, url }] as const;
+        })
+      );
 
       const legacy: OfflineDownloadRecord[] = [...urls]
         .filter((url) => !known.has(url))
@@ -148,10 +174,7 @@ export function useOfflineDownload() {
         }));
       if (legacy.length > 0) await putDownloads(legacy);
 
-      const nextRecords = [
-        ...records.filter((record) => urls.has(record.url)),
-        ...legacy,
-      ];
+      const nextRecords = [...known.values(), ...legacy];
 
       setState((previous) => ({
         ...previous,
@@ -266,7 +289,7 @@ export function useOfflineDownload() {
       let currentOperation = 0;
       try {
         const cache = await caches.open(OFFLINE_CACHE);
-        if (await cache.match(url)) {
+        if (await savedCopy(cache, url)) {
           setState((previous) => ({
             ...previous,
             cachedUrls: new Set([...previous.cachedUrls, url]),
@@ -416,7 +439,7 @@ export function useOfflineDownload() {
           if (controller.signal.aborted) break;
 
           try {
-            const existing = await cache.match(item.link);
+            const existing = await savedCopy(cache, item.link);
             if (existing) {
               const blob = await existing.blob();
               downloadedBytes += blob.size;
@@ -533,8 +556,7 @@ export function useOfflineDownload() {
     async (url: string) => {
       if (!canUseCache()) return;
       const cache = await caches.open(OFFLINE_CACHE);
-      await cache.delete(url);
-      await deleteDownloads([url]);
+      await forget(cache, [url]);
       setState((previous) => {
         const next = new Set(previous.cachedUrls);
         next.delete(url);
@@ -552,8 +574,10 @@ export function useOfflineDownload() {
     async (playlist: Playlist) => {
       if (!canUseCache()) return;
       const cache = await caches.open(OFFLINE_CACHE);
-      await Promise.all(playlist.map((item) => cache.delete(item.link)));
-      await deleteDownloads(playlist.map((item) => item.link));
+      await forget(
+        cache,
+        playlist.map((item) => item.link)
+      );
       await refreshCachedUrls();
     },
     [refreshCachedUrls]
@@ -624,7 +648,7 @@ export function useOfflineDownload() {
         if (record.bytes > 0) {
           group.totalBytes += record.bytes;
         } else {
-          const match = await cache.match(record.url);
+          const match = await savedCopy(cache, record.url);
           if (match) {
             const blob = await match.blob();
             group.totalBytes += blob.size;
@@ -652,8 +676,7 @@ export function useOfflineDownload() {
     async (links: string[]) => {
       if (!canUseCache()) return;
       const cache = await caches.open(OFFLINE_CACHE);
-      await Promise.all(links.map((link) => cache.delete(link)));
-      await deleteDownloads(links);
+      await forget(cache, links);
       await refreshCachedUrls();
     },
     [refreshCachedUrls]

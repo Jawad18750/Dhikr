@@ -30,7 +30,7 @@ export const PROVIDER_CAPABILITIES: Record<LinkSource, ProviderCapabilities> = {
     id: LinkSource.DHIKR,
     label: { ar: 'ذكر', en: 'Dhikr' },
     beta: false,
-    // quran-audio.abdeljawad.com/timings/<slug>/NNN.json, Qalun ayah numbering.
+    // audio.dhikr.ly/timings/<slug>/NNN.json, Qalun ayah numbering.
     timing: 'ayah',
     timingCoverage: 'partial',
     timingIntegration: 'implemented',
@@ -41,7 +41,7 @@ export const PROVIDER_CAPABILITIES: Record<LinkSource, ProviderCapabilities> = {
     auth: 'none',
     cors: 'open',
     download: true,
-    docsUrl: 'https://quran-audio.abdeljawad.com/api/v3/reciters',
+    docsUrl: 'https://audio.dhikr.ly/api/v3/reciters',
     verifiedAt: '2026-11-23',
   },
   [LinkSource.MP3QURAN]: {

@@ -27,6 +27,12 @@ describe('canUseAudioAnalyser', () => {
     ).toBe(true);
   });
 
+  it('allows our own audio, at the new address and the old', () => {
+    for (const host of ['audio.dhikr.ly', 'quran-audio.abdeljawad.com']) {
+      expect(canUseAudioAnalyser(`https://${host}/audio/a_b/001.mp3`)).toBe(true);
+    }
+  });
+
   it('rejects Itqan audio, which has no CORS headers', () => {
     expect(
       canUseAudioAnalyser(

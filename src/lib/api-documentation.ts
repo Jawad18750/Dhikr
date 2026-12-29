@@ -138,7 +138,7 @@ One recitation and all its surahs: \`slug, name, riwaya, style, country, page\` 
 \`\`\`json
 { "slug": "abdulhamid_algriw", "name": "عبدالحميد القريو",
   "surahs": [{ "surah": 2, "name": "البقرة", "ayahs": 285, "seconds": 7910, "bytes": 63301843,
-               "audio": "https://quran-audio.abdeljawad.com/audio/abdulhamid_algriw/002.mp3" }] }
+               "audio": "https://audio.dhikr.ly/audio/abdulhamid_algriw/002.mp3" }] }
 \`\`\`
 
 ### GET /timings/{slug}/{surah}

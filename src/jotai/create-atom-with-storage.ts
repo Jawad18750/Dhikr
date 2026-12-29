@@ -8,6 +8,8 @@ type Options<T> = {
   getOnInit?: boolean;
   /** Reject persisted values whose shape no longer matches the type. */
   validate?: (value: unknown) => value is T;
+  /** Bring a kept value up to date as it is read (only with `validate`). */
+  revive?: (value: T) => T;
 };
 
 export function createAtomWithStorage<T>(
@@ -18,7 +20,7 @@ export function createAtomWithStorage<T>(
   return atomWithStorage<T>(
     key,
     initialValue,
-    createStorage<T>(options?.validate),
+    createStorage<T>(options?.validate, options?.revive),
     options?.getOnInit ? { getOnInit: true } : undefined
   );
 }

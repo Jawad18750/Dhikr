@@ -1,6 +1,7 @@
 // Server only: read by the reciter page.
 
 import { DHIKR_LY_ZONE } from './app-traffic';
+import { AUDIO_BASE, OLD_AUDIO_BASE } from './audio-address';
 
 /**
  * How often each recitation was heard or saved in the last 30 days: Cloudflare's count
@@ -9,15 +10,15 @@ import { DHIKR_LY_ZONE } from './app-traffic';
  * surah may ask several times, so the figure is shown rounded.
  *
  * The same files answer at two addresses, each in a zone of its own: the old one, which
- * the installed apps keep, and audio.dhikr.ly, which the newer versions ask. Both are
+ * the installed apps keep, and audio.dhikr.ly, which the site and the newer versions ask. Both are
  * counted, or the figures would sink as people update. When either does not answer there
  * is no new count at all, never half of one.
  *
  * The key (CF_ANALYTICS_TOKEN) can only read these zones' analytics. Without it, or
  * when Cloudflare does not answer, there is simply no count.
  */
-const OLD_HOST = 'quran-audio.abdeljawad.com';
-const NEW_HOST = 'audio.dhikr.ly';
+const OLD_HOST = new URL(OLD_AUDIO_BASE).hostname;
+const NEW_HOST = new URL(AUDIO_BASE).hostname;
 const WINDOW_DAYS = 30;
 const KEEP_MS = 6 * 3600_000;
 

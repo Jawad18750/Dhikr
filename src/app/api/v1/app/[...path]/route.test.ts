@@ -49,7 +49,7 @@ describe('/api/v1/app/{app}/lineup', () => {
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(LINEUP);
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://quran-audio.abdeljawad.com/api/v3/lineup.json',
+      'https://audio.dhikr.ly/api/v3/lineup.json',
       expect.anything()
     );
     expect(response.headers.get('cache-control')).toBe(
@@ -165,7 +165,7 @@ describe('/api/v1/app/{app}/prayer-data', () => {
       expect(await response.text()).toBe(MANIFEST);
     }
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://quran-audio.abdeljawad.com/api/v3/prayer/manifest.json',
+      'https://audio.dhikr.ly/api/v3/prayer/manifest.json',
       expect.anything()
     );
     const response = await call(['adhan', 'prayer-data']);
@@ -197,7 +197,7 @@ describe('/api/v1/app/{app}/prayer-data', () => {
       'public, max-age=31536000, s-maxage=31536000, immutable'
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://quran-audio.abdeljawad.com/api/v3/prayer/pack-2.json.br',
+      'https://audio.dhikr.ly/api/v3/prayer/pack-2.json.br',
       expect.objectContaining({ headers: { 'Accept-Encoding': 'identity' } })
     );
     const etag = response.headers.get('etag') ?? '';

@@ -297,7 +297,7 @@ for ayah in r.json()["data"]["ayahs"]:
         <Code>{`[{ "slug": "abdulhamid_algriw", "name": "عبدالحميد القريو",
    "riwaya": "قالون عن نافع", "style": "مرتل", "country": "LY",
    "surahs": 114, "rank": 1,
-   "portrait": "https://quran-audio.abdeljawad.com/images/abdulhamid_algriw.jpg?v=…",
+   "portrait": "https://audio.dhikr.ly/images/abdulhamid_algriw.jpg?v=…",
    "page": "https://dhikr.ly/reciter/…" }, …]`}</Code>
       </Section>
 
@@ -318,7 +318,7 @@ for ayah in r.json()["data"]["ayahs"]:
         <Code>{`{ "slug": "abdulhamid_algriw", "name": "عبدالحميد القريو", …,
   "surahs": [{ "surah": 2, "name": "البقرة", "ayahs": 285, "seconds": 7910,
                "bytes": 63301843,
-               "audio": "https://quran-audio.abdeljawad.com/audio/abdulhamid_algriw/002.mp3" }, …] }`}</Code>
+               "audio": "https://audio.dhikr.ly/audio/abdulhamid_algriw/002.mp3" }, …] }`}</Code>
       </Section>
 
       <Section id="timings" title="توقيت الآيات">
